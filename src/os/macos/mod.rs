@@ -159,6 +159,7 @@ extern "C" {
         view_handle: *mut *const c_void,
     ) -> *mut c_void;
     fn mfb_set_title(window: *mut c_void, title: *const c_char);
+    fn mfb_set_vsync(window: *mut c_void, enabled: bool) -> bool;
     fn mfb_close(window: *mut c_void);
     fn mfb_update(window: *mut c_void);
     fn mfb_update_with_buffer(
@@ -404,6 +405,19 @@ impl Window {
     pub fn set_cursor_visibility(&mut self, visibility: bool) {
         unsafe {
             mfb_set_cursor_visibility(self.window_handle, visibility);
+        }
+    }
+
+    pub fn set_vsync(&mut self, enabled: bool) -> Result<()> {
+        if !self.is_open() {
+            return Err(Error::UpdateFailed("The window is closed".to_owned()));
+        }
+        if unsafe { mfb_set_vsync(self.window_handle, enabled) } {
+            Ok(())
+        } else {
+            Err(Error::UpdateFailed(
+                "Metal display synchronization control is unavailable".to_owned(),
+            ))
         }
     }
 
