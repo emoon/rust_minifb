@@ -150,8 +150,10 @@
         if (view.window == self) {
             NSPoint point = [view convertPoint:event.locationInWindow fromView:nil];
             if (NSMouseInRect(point, view.bounds, view.isFlipped)) {
-                pending_scroll_x += [event deltaX];
-                pending_scroll_y += [event deltaY];
+                // Convert precise trackpad deltas to approximate wheel steps.
+                CGFloat scroll_scale = event.hasPreciseScrollingDeltas ? 0.1 : 1.0;
+                pending_scroll_x += event.scrollingDeltaX * scroll_scale;
+                pending_scroll_y += event.scrollingDeltaY * scroll_scale;
             }
         }
     }
