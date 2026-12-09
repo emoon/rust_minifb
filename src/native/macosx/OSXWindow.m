@@ -143,6 +143,23 @@
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+- (void)sendEvent:(NSEvent *)event {
+    // AppKit can rebuild the view hierarchy when a window changes style.
+    if (event.type == NSEventTypeScrollWheel && event.window == self && shared_data) {
+        NSView* view = (NSView*)metal_view;
+        if (view.window == self) {
+            NSPoint point = [view convertPoint:event.locationInWindow fromView:nil];
+            if (NSMouseInRect(point, view.bounds, view.isFlipped)) {
+                pending_scroll_x += [event deltaX];
+                pending_scroll_y += [event deltaY];
+            }
+        }
+    }
+    [super sendEvent:event];
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 - (void)mainWindowChanged:(NSNotification *)note {
     void* window = [note object];
 
