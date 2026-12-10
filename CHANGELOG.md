@@ -2,11 +2,17 @@
 
 This project follows semantic versioning.
 
-### Unreleased
+### v0.29.1 (2026-12-10)
 
 - [fixed] X11: double free of the default graphics context that crashed `XCloseDisplay` when window creation failed early. (Thanks Luis Casarin!)
 - [changed] X11: a missing or unusable input method (`XOpenIM` or `XCreateIC` failing, e.g. `XMODIFIERS=@im=ibus` without ibus running) no longer prevents the window from opening. Keys fall back to `XLookupString`, without input method composition.
-- [fixed] X11: numpad keys were dropped with NumLock off. The X11 and Wayland keysym tables are now a single shared `keysym_to_key`, so both backends map the NumLock-off numpad keysyms (`KP_Insert`/`KP_End`/…) as well as the NumLock-on ones.
+- [fixed] X11: numpad keys were dropped with NumLock off. The X11 and Wayland keysym tables are now a single shared `keysym_to_key`, so both backends map the NumLock-off numpad keysyms (`KP_Insert`/`KP_End`/…) as well as the NumLock-on ones. (Thanks Vladimir Babin!)
+- [fixed] Wayland: parse keymaps with `xkb_keymap_new_from_buffer` instead of requiring a null terminator (fixes keyboard input on compositors such as niri). (Thanks XeroOl!)
+- [fixed] Windows and macOS: combine UTF-16 surrogate pairs before calling `InputCallback::add_char`. (Thanks Sai Asish Y!)
+- [fixed] POSIX, WASM, and Redox: store the returned `MenuItemHandle` when adding menu items so `remove_item` removes the right item. (Thanks Sai Asish Y!)
+- [fixed] macOS: skip the X11/Wayland feature check in `build.rs` on Darwin targets. (Thanks Sai Asish Y!)
+- [fixed] Redox: updated `orbclient` to 0.4.6 and fixed the backend to compile again.
+- [changed] Updated `png` dev-dependency to 0.18.
 
 ### v0.29 (2026-10-03)
 
