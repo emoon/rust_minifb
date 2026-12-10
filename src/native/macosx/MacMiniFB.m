@@ -3,6 +3,7 @@
 #include <Cocoa/Cocoa.h>
 #include <Carbon/Carbon.h>
 #include <MetalKit/MetalKit.h>
+#include <QuartzCore/CAMetalLayer.h>
 #include <unistd.h>
 
 extern id<MTLCommandQueue> g_command_queue;
@@ -496,6 +497,20 @@ int mfb_update(void* window, void* buffer) {
     (void)buffer;
     OSXWindow* win = (OSXWindow*)window;
     return generic_update(win);
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+bool mfb_set_vsync(void* window, bool enabled) {
+    if (@available(macOS 10.13, *)) {
+        OSXWindow* win = (OSXWindow*)window;
+        CALayer* layer = ((MTKView*)win->metal_view).layer;
+        if ([layer isKindOfClass:[CAMetalLayer class]]) {
+            ((CAMetalLayer*)layer).displaySyncEnabled = enabled;
+            return true;
+        }
+    }
+    return false;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

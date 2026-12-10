@@ -673,6 +673,20 @@ impl Window {
         }
     }
 
+    /// Sets vertical synchronization for this window's Metal presentation.
+    ///
+    /// Available on macOS 10.13 and later. This setting is independent of
+    /// the software frame rate limit set by [`Window::set_target_fps`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::UpdateFailed`] if the window is closed or display
+    /// synchronization control is unavailable.
+    #[cfg(target_os = "macos")]
+    pub fn set_vsync(&mut self, enabled: bool) -> Result<()> {
+        self.0.set_vsync(enabled)
+    }
+
     /// Returns the current fps of the window
     ///
     /// # Examples
