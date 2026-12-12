@@ -591,17 +591,19 @@ impl Window {
                 flags &= !winuser::WS_THICKFRAME;
             }
 
-            //TODO: UpdateLayeredWindow, etc.
-            //https://gist.github.com/texus/31676aba4ca774b1298e1e15133b8141
-            if opts.transparency {
-                flags &= winuser::WS_EX_LAYERED;
-            }
-
             if opts.none {
                 flags = winuser::WS_VISIBLE | winuser::WS_POPUP;
             }
 
             flags
+        };
+
+        //TODO: per-pixel alpha with UpdateLayeredWindow, etc.
+        //https://gist.github.com/texus/31676aba4ca774b1298e1e15133b8141
+        let ex_flags = if opts.transparency {
+            winuser::WS_EX_LAYERED
+        } else {
+            0
         };
 
         let handle = unsafe {
@@ -644,7 +646,7 @@ impl Window {
             rect.bottom -= rect.top;
 
             winuser::CreateWindowExW(
-                0,
+                ex_flags,
                 class_name.as_ptr(),
                 window_name.as_ptr(),
                 flags,
@@ -666,7 +668,13 @@ impl Window {
             );
             None
         } else {
-            unsafe { winuser::ShowWindow(handle, winuser::SW_NORMAL) };
+            unsafe {
+                // A layered window is not drawn until its attributes are set.
+                if opts.transparency {
+                    winuser::SetLayeredWindowAttributes(handle, 0, 255, winuser::LWA_ALPHA);
+                }
+                winuser::ShowWindow(handle, winuser::SW_NORMAL);
+            }
             Some((handle, hinstance))
         }
     }
