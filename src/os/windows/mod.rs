@@ -749,7 +749,8 @@ impl Window {
     #[inline]
     pub fn set_icon(&mut self, icon: Icon) {
         unsafe {
-            if let Icon::Path(s_pointer) = icon {
+            if let Icon::Path(path) = icon {
+                let s_pointer = path.as_ptr();
                 let mut buffer: Vec<u16> = Vec::new();
 
                 // call once to get the size of the buffer
