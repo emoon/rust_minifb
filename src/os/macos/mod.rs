@@ -613,7 +613,7 @@ impl Window {
 
     #[inline]
     pub fn is_active(&self) -> bool {
-        unsafe { mfb_is_active(self.window_handle) == 0 }
+        unsafe { mfb_is_active(self.window_handle) != 0 }
     }
 
     unsafe fn get_scale_factor(width: usize, height: usize, scale: Scale) -> i32 {
