@@ -22,17 +22,6 @@ use std::{
 use wasm_bindgen::{prelude::*, Clamped, JsCast};
 use web_sys::{window, CanvasRenderingContext2d, HtmlCanvasElement, HtmlElement, ImageData};
 
-#[inline(always)]
-#[allow(dead_code)] // Only used on 32-bit builds currently
-pub fn u32_as_u8<'a>(src: &'a [u32]) -> &'a [u8] {
-    unsafe {
-        std::slice::from_raw_parts(
-            src.as_ptr() as *mut u8,
-            src.len() * std::mem::size_of::<u32>(),
-        )
-    }
-}
-
 struct MouseState {
     pos: Cell<Option<(i32, i32)>>,
     //scroll: Cell<Option<(i32, i32)>>,
@@ -57,6 +46,8 @@ pub struct Window {
     canvas: HtmlCanvasElement,
     // 2D context is created lazily since its creation precludes creation of webgl & webgpu contexts.
     context2d: Option<Context2D>,
+    transparency: bool,
+    rgba: Vec<u8>,
     mouse_state: Rc<MouseState>,
     key_handler: Rc<RefCell<KeyHandler>>,
     menu_counter: MenuHandle,
@@ -199,6 +190,8 @@ impl Window {
             window_scale,
             canvas,
             context2d: None,
+            transparency: opts.transparency,
+            rgba: Vec::new(),
             key_handler,
             mouse_state,
             menu_counter: MenuHandle(0),
@@ -287,10 +280,10 @@ impl Window {
             self.height as usize,
             self.window_scale,
         )?;
-        let mut data = u32_as_u8(buffer);
+        super::wasm_pixels::fill_rgba(buffer, self.transparency, &mut self.rgba);
 
         let image_data = ImageData::new_with_u8_clamped_array_and_sh(
-            Clamped(&mut data),
+            Clamped(&self.rgba),
             self.width,
             self.height,
         )

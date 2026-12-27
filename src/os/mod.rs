@@ -12,5 +12,7 @@ pub mod posix;
 pub mod redox;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
+#[cfg(any(target_arch = "wasm32", test))]
+mod wasm_pixels;
 #[cfg(target_os = "windows")]
 pub mod windows;
