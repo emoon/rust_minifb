@@ -4,9 +4,9 @@
 mod keycodes;
 
 use crate::{
-    check_buffer_size, key_handler::KeyHandler, CursorStyle, Icon, InputCallback, Key, KeyRepeat,
-    MenuHandle, MenuItem, MenuItemHandle, MouseButton, MouseMode, Result, Scale, UnixMenu,
-    UnixMenuItem, WindowOptions,
+    check_buffer_size, key_handler::KeyHandler, CursorStyle, Error, Icon, InputCallback, Key,
+    KeyRepeat, MenuHandle, MenuItem, MenuItemHandle, MouseButton, MouseMode, Result, Scale,
+    UnixMenu, UnixMenuItem, WindowOptions,
 };
 use keycodes::event_to_key;
 use raw_window_handle::{
@@ -73,29 +73,36 @@ impl Window {
             Scale::X32 => 32,
             Scale::FitScreen => 1, //TODO: Resize the canvas and implement this
         };
-        let document = window().unwrap().document().unwrap();
+        let document = window()
+            .and_then(|window| window.document())
+            .ok_or_else(|| Error::WindowCreate("No browser document available".to_owned()))?;
+        let container = document
+            .get_element_by_id(container)
+            .ok_or_else(|| Error::WindowCreate(format!("No element with ID '{container}'")))?
+            .dyn_into::<HtmlElement>()
+            .map_err(|_| {
+                Error::WindowCreate(format!(
+                    "Element with ID '{container}' is not an HTML element"
+                ))
+            })?;
 
         // Create a canvas element and place it in the window as a child of the container
         let canvas = document
             .create_element("canvas")
-            .unwrap()
+            .map_err(|_| Error::WindowCreate("Could not create canvas".to_owned()))?
             .dyn_into::<HtmlCanvasElement>()
-            .unwrap();
+            .map_err(|_| Error::WindowCreate("Expected an HTML canvas element".to_owned()))?;
 
         // Raw handle requires to inject an id into the canvas' data attributes.
         // TODO assign a different ID to each window
         let raw_handle_id = 0;
         canvas
             .set_attribute("data-raw-handle", &raw_handle_id.to_string())
-            .unwrap();
+            .map_err(|_| Error::WindowCreate("Could not set canvas handle".to_owned()))?;
 
-        let container = document
-            .get_element_by_id(container)
-            .unwrap()
-            .dyn_into::<HtmlElement>()
-            .unwrap();
-
-        container.append_child(&canvas).unwrap();
+        container
+            .append_child(&canvas)
+            .map_err(|_| Error::WindowCreate("Could not append canvas to container".to_owned()))?;
 
         canvas.set_width(width as u32);
         canvas.set_height(height as u32);

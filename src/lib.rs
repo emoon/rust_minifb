@@ -346,7 +346,8 @@ impl Window {
     }
 
     #[cfg(target_arch = "wasm32")]
-    /// Opens up a new window
+    /// Creates a canvas inside the HTML element with the given ID.
+    /// Returns [`Error::WindowCreate`] if the document or container is unavailable.
     ///
     /// # Examples
     ///
@@ -354,9 +355,7 @@ impl Window {
     ///
     /// ```no_run
     /// # use minifb::*;
-    /// let document = web_sys::window().unwrap().document().unwrap();
-    /// let body = document.body().unwrap();
-    /// let mut window = match Window::new(body, 640, 400, WindowOptions::default()) {
+    /// let mut window = match Window::new("minifb-container", 640, 400, WindowOptions::default()) {
     ///    Ok(win) => win,
     ///    Err(err) => {
     ///        println!("Unable to create window {}", err);
@@ -370,9 +369,7 @@ impl Window {
     ///
     /// ```no_run
     /// # use minifb::*;
-    /// let document = web_sys::window().unwrap().document().unwrap();
-    /// let body = document.body().unwrap();
-    /// let mut window = Window::new(body, 640, 400,
+    /// let mut window = Window::new("minifb-container", 640, 400,
     ///     WindowOptions {
     ///        resize: true,
     ///        ..WindowOptions::default()
