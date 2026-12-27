@@ -1171,7 +1171,7 @@ impl Window {
                     );
                     winuser::DrawMenuBar(self.hwnd);
                 }
-                self.menus.swap_remove(i);
+                self.menus.remove(i);
                 return;
             }
         }
