@@ -9,7 +9,7 @@ extern id<MTLCommandQueue> g_command_queue;
 extern id<MTLLibrary> g_library;
 extern id<MTLRenderPipelineState> g_pipeline_state;
 
-id<MTLDevice> g_metal_device;
+extern id<MTLDevice> g_metal_device;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
