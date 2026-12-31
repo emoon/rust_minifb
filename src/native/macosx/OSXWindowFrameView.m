@@ -172,12 +172,55 @@ uint32_t upper_power_of_two(uint32_t v) {
         return;
     }
 
+    // Everything that can fail comes before the wait, so that each wait is followed by a commit
+
+    // Create a new command buffer for each render pass to the current drawable
+    id<MTLCommandBuffer> commandBuffer = [g_command_queue commandBuffer];
+
+    if (!commandBuffer) {
+        return;
+    }
+
+    commandBuffer.label = @"minifb_command_buffer";
+
+    const int next_buffer = (m_current_buffer + 1) % MaxBuffersInFlight;
+    const DrawState* next_state = &m_draw_state[next_buffer];
+    id<MTLTexture> new_texture = nil;
+    int new_width = 0;
+    int new_height = 0;
+
+    // make sure the current buffer fits in the texture, otherwise allocate a new one
+
+    if (buffer_width > next_state->texture_width || buffer_height > next_state->texture_height) {
+        new_width = upper_power_of_two(buffer_width);
+        new_height = upper_power_of_two(buffer_height);
+
+        MTLTextureDescriptor* texture_desc = [[MTLTextureDescriptor alloc] init];
+
+        // Indicate that each pixel has a blue, green, red, and alpha channel, where each channel is
+        // an 8-bit unsigned normalized value (i.e. 0 maps to 0.0 and 255 maps to 1.0)
+        texture_desc.pixelFormat = MTLPixelFormatBGRA8Unorm;
+
+        // Set the pixel dimensions of the texture
+        texture_desc.width = new_width;
+        texture_desc.height = new_height;
+
+        new_texture = [view.device newTextureWithDescriptor:texture_desc];
+        [texture_desc release];
+
+        if (!new_texture) {
+            printf("Failed to create texture of size %d - %d. Please report this issue. Skipping rendering\n",
+                new_width, new_height);
+            return;
+        }
+    }
+
     // Wait to ensure only MaxBuffersInFlight number of frames are getting proccessed
     //   by any stage in the Metal pipeline (App, Metal, Drivers, GPU, etc)
     dispatch_semaphore_wait(m_semaphore, DISPATCH_TIME_FOREVER);
 
     // Iterate through our Metal buffers, and cycle back to the first when we've written to MaxBuffersInFlight
-    m_current_buffer = (m_current_buffer + 1) % MaxBuffersInFlight;
+    m_current_buffer = next_buffer;
 
     for (int i = 0; i < MaxBuffersInFlight; ++i) {
         DelayedTextureDelete* del_texture = &m_delayed_delete_textures[i];
@@ -195,37 +238,14 @@ uint32_t upper_power_of_two(uint32_t v) {
 
     DrawState* draw_state = &m_draw_state[m_current_buffer];
 
-    // make sure the current buffer fits in the texture, otherwise allocate a new one
+    // use the larger texture if the current buffer didn't fit
 
-    if (buffer_width > draw_state->texture_width || buffer_height > draw_state->texture_height) {
+    if (new_texture) {
 
         //printf("buffer size      %d %d\n", buffer_width, buffer_height);
         //printf("old texture size %d %d\n", draw_state->texture_width, draw_state->texture_height);
 
-        int new_width = upper_power_of_two(buffer_width);
-        int new_height = upper_power_of_two(buffer_height);
-
         //printf("allocating new texture at size %d %d\n", new_width, new_height);
-
-        MTLTextureDescriptor* texture_desc = [[MTLTextureDescriptor alloc] init];
-
-        // Indicate that each pixel has a blue, green, red, and alpha channel, where each channel is
-        // an 8-bit unsigned normalized value (i.e. 0 maps to 0.0 and 255 maps to 1.0)
-        texture_desc.pixelFormat = MTLPixelFormatBGRA8Unorm;
-
-        // Set the pixel dimensions of the texture
-        texture_desc.width = new_width;
-        texture_desc.height = new_height;
-
-        // Allocate the now texture
-
-        id<MTLTexture> texture = [view.device newTextureWithDescriptor:texture_desc];
-
-        if (texture == 0) {
-            printf("Failed to create texture of size %d - %d. Please report this issue. Skipping rendering\n",
-                new_width, new_height);
-            return;
-        }
 
         bool found_del_slot = false;
 
@@ -244,7 +264,7 @@ uint32_t upper_power_of_two(uint32_t v) {
             printf("Unable to delete texture!\n");
         }
 
-        draw_state->texture = texture;
+        draw_state->texture = new_texture;
         draw_state->texture_width = new_width;
         draw_state->texture_height = new_height;
     }
@@ -270,16 +290,14 @@ uint32_t upper_power_of_two(uint32_t v) {
         m_width, m_height,
         m_draw_parameters->scale_mode);
 
-    // Create a new command buffer for each render pass to the current drawable
-    id<MTLCommandBuffer> commandBuffer = [g_command_queue commandBuffer];
-    commandBuffer.label = @"minifb_command_buffer";
-
     // Add completion hander which signals _inFlightSemaphore when Metal and the GPU has fully
     //   finished processing the commands we're encoding this frame.  This indicates when the
     //   dynamic buffers filled with our vertices, that we're writing to this frame, will no longer
     //   be needed by Metal and the GPU, meaning we can overwrite the buffer contents without
     //   corrupting the rendering.
-    __block dispatch_semaphore_t block_sema = m_semaphore;
+    // Capture a plain local (not __block) so the block retains the semaphore
+    // until the GPU finishes, even if the window is closed first.
+    dispatch_semaphore_t block_sema = m_semaphore;
     [commandBuffer addCompletedHandler:^(id<MTLCommandBuffer> buffer)
     {
         (void)buffer;
@@ -320,6 +338,23 @@ uint32_t upper_power_of_two(uint32_t v) {
 
     // Finalize rendering here & push the command buffer to the GPU
     [commandBuffer commit];
+}
+
+- (void)dealloc {
+    for (int i = 0; i < MaxBuffersInFlight; ++i) {
+        [m_draw_state[i].texture release];
+        [m_draw_state[i].vertex_buffer release];
+        if (m_delayed_delete_textures[i].frame_count != -1) {
+            [m_delayed_delete_textures[i].texture release];
+        }
+    }
+
+    if (m_semaphore) {
+        dispatch_release(m_semaphore);
+        m_semaphore = nil;
+    }
+
+    [super dealloc];
 }
 @end
 
@@ -468,6 +503,10 @@ uint32_t upper_power_of_two(uint32_t v) {
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 - (void)dealloc {
+    [m_view_controller release];
+    m_view_controller = nil;
+    [trackingArea release];
+    trackingArea = nil;
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [super dealloc];
 }

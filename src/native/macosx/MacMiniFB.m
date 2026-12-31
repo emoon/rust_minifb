@@ -147,10 +147,8 @@ static bool create_shaders() {
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-void* mfb_open(const char* name, int width, int height, uint32_t flags, int scale, void** view_handle) {
+static void* open_window(const char* name, int width, int height, uint32_t flags, int scale, void** view_handle) {
     bool prev_init = s_init;
-
-    //NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
 
     if (!s_init) {
         [NSApplication sharedApplication];
@@ -195,11 +193,14 @@ void* mfb_open(const char* name, int width, int height, uint32_t flags, int scal
     window->draw_parameters = calloc(sizeof(DrawParameters), 1);
 
     if (!window->draw_parameters) {
+        [window release];
         return 0;
     }
 
     // Setup command queue
-    g_command_queue = [g_metal_device newCommandQueue];
+    if (!g_command_queue) {
+        g_command_queue = [g_metal_device newCommandQueue];
+    }
 
     WindowViewController* viewController = [WindowViewController new];
 
@@ -242,6 +243,8 @@ void* mfb_open(const char* name, int width, int height, uint32_t flags, int scal
         viewController->m_delayed_delete_textures[i].frame_count = -1;
     }
 
+    [textureDescriptor release];
+
     // Used for syncing the CPU and GPU
     viewController->m_semaphore = dispatch_semaphore_create(MaxBuffersInFlight);
     viewController->m_draw_parameters = window->draw_parameters;
@@ -255,7 +258,7 @@ void* mfb_open(const char* name, int width, int height, uint32_t flags, int scal
     view.paused = YES;
     [window.contentView addSubview:view];
 
-    window->metal_view = view;
+    window->metal_view = view; // released in dealloc of the window
 
     OSXWindowFrameView* temp_view = window->frame_view;
     temp_view->m_view_controller = viewController;
@@ -292,7 +295,17 @@ void* mfb_open(const char* name, int width, int height, uint32_t flags, int scal
 
     *view_handle = (void*)view;
 
-    //[pool drain];
+    return window;
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+void* mfb_open(const char* name, int width, int height, uint32_t flags, int scale, void** view_handle) {
+    // A Rust program has no autorelease pool of its own. Without one here, objects autoreleased
+    // while opening would keep the window and its views alive after mfb_close.
+    NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
+    void* window = open_window(name, width, height, flags, scale, view_handle);
+    [pool drain];
 
     return window;
 }
@@ -433,12 +446,18 @@ void mfb_set_cursor_visibility(void *window, bool visibility) {
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void mfb_close(void* win) {
-    NSWindow* window = (NSWindow*)win;
+    OSXWindow* window = (OSXWindow*)win;
 
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
 
     if (window) {
+        if (window->metal_view) {
+            MTKView* view = (MTKView*)window->metal_view;
+            view.delegate = nil;
+        }
+        window->shared_data = NULL;
         [window close];
+        [window release];
     }
 
     [pool drain];

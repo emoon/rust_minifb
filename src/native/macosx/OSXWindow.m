@@ -37,6 +37,14 @@
     
     [[NSNotificationCenter defaultCenter]
         removeObserver:self];
+
+    free(draw_parameters);
+    draw_parameters = NULL;
+    free(menu_data);
+    menu_data = NULL;
+    [(NSView*)metal_view release];
+    metal_view = NULL;
+
     [super dealloc];
 }
 
