@@ -472,14 +472,16 @@ static int update_events() {
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int generic_update(OSXWindow* win) {
-    if (win->shared_data) {
-        win->shared_data->scroll_x = 0.0f;
-        win->shared_data->scroll_y = 0.0f;
-    }
-
     int state = update_events();
 
     if (win->shared_data) {
+        // The app event queue can also deliver events to other windows.
+        // Keep their wheel deltas pending until those windows are updated.
+        win->shared_data->scroll_x = win->pending_scroll_x;
+        win->shared_data->scroll_y = win->pending_scroll_y;
+        win->pending_scroll_x = 0.0f;
+        win->pending_scroll_y = 0.0f;
+
         NSPoint p = [win mouseLocationOutsideOfEventStream];
         NSRect originalFrame = [win frame];
         NSRect contentRect = [NSWindow contentRectForFrameRect: originalFrame styleMask: NSWindowStyleMaskTitled];
