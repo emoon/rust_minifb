@@ -99,13 +99,19 @@ impl DisplayInfo {
 
             let mut vinfo: xlib::XVisualInfo = std::mem::zeroed();
             if transparency {
-                (lib.XMatchVisualInfo)(
+                let matched = (lib.XMatchVisualInfo)(
                     display,
                     (lib.XDefaultScreen)(display),
                     32,
                     xlib::TrueColor,
                     &mut vinfo as *mut _,
                 );
+                if matched == 0 || vinfo.visual.is_null() {
+                    (lib.XCloseDisplay)(display);
+                    return Err(Error::WindowCreate(
+                        "No 32-bit TrueColor visual available".to_owned(),
+                    ));
+                }
                 screen = vinfo.screen;
                 visual = vinfo.visual;
                 depth = vinfo.depth;
@@ -152,6 +158,9 @@ impl DisplayInfo {
             let mut count: i32 = -1;
 
             let formats = (self.lib.XListPixmapFormats)(self.display, &mut count);
+            if formats.is_null() {
+                return Err(Error::WindowCreate("XListPixmapFormats failed".to_owned()));
+            }
 
             for i in 0..count {
                 let pix_fmt = *formats.offset(i as isize);
@@ -685,16 +694,22 @@ impl Window {
                     8,
                     8,
                 );
-                let cursor = (self.d.lib.XCreatePixmapCursor)(
-                    self.d.display,
-                    pixmap,
-                    pixmap,
-                    &mut color as *mut _,
-                    &mut color as *mut _,
-                    0,
-                    0,
-                );
-                (self.d.lib.XDefineCursor)(self.d.display, self.handle, cursor);
+                if pixmap != 0 {
+                    let cursor = (self.d.lib.XCreatePixmapCursor)(
+                        self.d.display,
+                        pixmap,
+                        pixmap,
+                        &mut color as *mut _,
+                        &mut color as *mut _,
+                        0,
+                        0,
+                    );
+                    (self.d.lib.XFreePixmap)(self.d.display, pixmap);
+                    if cursor != 0 {
+                        (self.d.lib.XDefineCursor)(self.d.display, self.handle, cursor);
+                        (self.d.lib.XFreeCursor)(self.d.display, cursor);
+                    }
+                }
             }
         }
     }
@@ -1106,16 +1121,21 @@ impl Window {
 
             xlib::ConfigureNotify => {
                 // TODO : pass this onto the application
-                self.width = ev.configure.width as u32;
-                self.height = ev.configure.height as u32;
-                self.free_image();
-                self.ximage = Self::alloc_image(
-                    &self.d,
-                    self.width as usize,
-                    self.height as usize,
-                    &mut self.draw_buffer,
-                )
-                .expect("todo");
+                if ev.configure.width <= 0 || ev.configure.height <= 0 {
+                    return ProcessEventResult::Ok;
+                }
+                let new_width = ev.configure.width as usize;
+                let new_height = ev.configure.height as usize;
+                let mut new_buffer = Vec::new();
+                if let Some(new_image) =
+                    Self::alloc_image(&self.d, new_width, new_height, &mut new_buffer)
+                {
+                    self.free_image();
+                    self.draw_buffer = new_buffer;
+                    self.ximage = new_image;
+                    self.width = new_width as u32;
+                    self.height = new_height as u32;
+                }
             }
             xlib::FocusOut => {
                 self.active = false;
@@ -1175,36 +1195,65 @@ impl Window {
 
         if let Some(callback) = &mut self.key_handler.key_callback {
             let mut buff: [u8; BUFFER_SIZE] = [0; BUFFER_SIZE];
-            let str = unsafe {
+            let mut overflow_buff: Vec<u8> = Vec::new();
+            let bytes = unsafe {
                 let mut keysym: KeySym = std::mem::zeroed();
                 let mut status: Status = 0;
-                let length_in_bytes = if self.xic.is_null() {
+                if self.xic.is_null() {
                     let mut compose_status: XComposeStatus = std::mem::zeroed();
-                    (self.d.lib.XLookupString)(
+                    let length_in_bytes = (self.d.lib.XLookupString)(
                         event as *mut XKeyEvent,
                         buff.as_mut_ptr() as *mut c_char,
-                        (BUFFER_SIZE - 1) as c_int,
+                        BUFFER_SIZE as c_int,
                         (&mut keysym) as *mut KeySym,
                         &mut compose_status,
-                    )
+                    );
+                    if length_in_bytes <= 0 {
+                        return;
+                    }
+                    let len = (length_in_bytes as usize).min(buff.len());
+                    &buff[..len]
                 } else {
-                    (self.d.lib.Xutf8LookupString)(
+                    let mut length_in_bytes = (self.d.lib.Xutf8LookupString)(
                         self.xic,
                         event as *mut XKeyEvent,
                         buff.as_mut_ptr() as *mut c_char,
-                        (BUFFER_SIZE - 1) as c_int,
+                        BUFFER_SIZE as c_int,
                         (&mut keysym) as *mut KeySym,
                         (&mut status) as *mut Status,
-                    )
-                };
-                &buff[0..(length_in_bytes as usize + 1)]
+                    );
+                    if status == xlib::XBufferOverflow && length_in_bytes > 0 {
+                        let required = length_in_bytes as usize;
+                        overflow_buff.resize(required, 0);
+                        length_in_bytes = (self.d.lib.Xutf8LookupString)(
+                            self.xic,
+                            event as *mut XKeyEvent,
+                            overflow_buff.as_mut_ptr() as *mut c_char,
+                            required as c_int,
+                            (&mut keysym) as *mut KeySym,
+                            (&mut status) as *mut Status,
+                        );
+                        if (status != xlib::XLookupChars && status != xlib::XLookupBoth)
+                            || length_in_bytes <= 0
+                        {
+                            return;
+                        }
+                        let len = (length_in_bytes as usize).min(overflow_buff.len());
+                        &overflow_buff[..len]
+                    } else if (status == xlib::XLookupChars || status == xlib::XLookupBoth)
+                        && length_in_bytes > 0
+                    {
+                        let len = (length_in_bytes as usize).min(buff.len());
+                        &buff[..len]
+                    } else {
+                        return;
+                    }
+                }
             };
 
-            if let Ok(cstr) = CStr::from_bytes_with_nul(str) {
-                if let Ok(str) = cstr.to_str() {
-                    for c in str.chars() {
-                        callback.add_char(c as u32);
-                    }
+            if let Ok(text) = std::str::from_utf8(bytes) {
+                for c in text.chars() {
+                    callback.add_char(c as u32);
                 }
             }
         }
