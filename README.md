@@ -60,6 +60,25 @@ Current supported platforms include macOS, Linux and Windows (64-bit and 32-bit)
 
 Notice: After 0.13, Redox hasn't been updated and some work is required to get it working again. PRs are welcome.
 
+Cargo features
+--------------
+
+On Linux and supported BSDs, enable `wayland`, `x11`, or both. With both
+enabled (the default), `Window::new` tries Wayland first and falls back to X11
+if it can't create a Wayland window.
+
+The `dlopen` feature is also enabled by default. It lets the Wayland backend
+load `libwayland-client` and `libxkbcommon` at runtime. Without `dlopen`, the
+Wayland backend links against these libraries at build time.
+
+For an X11-only build, disable the default features and select `x11` in
+`Cargo.toml`.
+
+```toml
+[dependencies]
+minifb = { version = "0.29", default-features = false, features = ["x11"] }
+```
+
 Build instructions
 ------------------
 
