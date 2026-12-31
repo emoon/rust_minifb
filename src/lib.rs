@@ -449,9 +449,17 @@ impl Window {
         self.0.get_window_handle()
     }
 
-    /// Updates the window with a 32-bit pixel buffer. The encoding for each pixel is `0RGB`:
-    /// The upper 8-bits are ignored, the next 8-bits are for the red channel, the next 8-bits
-    /// afterwards for the green channel, and the lower 8-bits for the blue channel.
+    /// Updates the window with a buffer of `u32` pixels.
+    ///
+    /// The default format is `0RGB` (`0x00RRGGBB`). The high byte is ignored.
+    /// The remaining bytes hold red, green, and blue, respectively.
+    ///
+    /// On backends that support per-pixel transparency, such as Wayland, enabling
+    /// [`WindowOptions::transparency`] changes the format to `ARGB` (`0xAARRGGBB`).
+    /// This also requires [`WindowOptions::borderless`] to be `true`.
+    /// The high byte is alpha, from `0x00` (fully transparent) to `0xFF` (fully opaque).
+    /// To keep a `0RGB` color opaque, use `color | 0xFF00_0000`. For the azure blue
+    /// below, this gives `0xFF00_7FFF`.
     ///
     /// Notice that the buffer needs to be at least the size of the created window. Also only one of
     /// `update_with_buffer` or `update` should be called for updating a single window.
