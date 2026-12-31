@@ -346,7 +346,9 @@ uint32_t upper_power_of_two(uint32_t v) {
 - (void)mouseDown:(NSEvent*)event {
     (void)event;
     OSXWindow* window = (OSXWindow*)[self window];
-    window->shared_data->mouse_state[0] = 1;
+    if (window->shared_data) {
+        window->shared_data->mouse_state[0] = 1;
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -354,7 +356,9 @@ uint32_t upper_power_of_two(uint32_t v) {
 - (void)mouseUp:(NSEvent*)event {
     (void)event;
     OSXWindow* window = (OSXWindow*)[self window];
-    window->shared_data->mouse_state[0] = 0;
+    if (window->shared_data) {
+        window->shared_data->mouse_state[0] = 0;
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -362,7 +366,9 @@ uint32_t upper_power_of_two(uint32_t v) {
 - (void)rightMouseDown:(NSEvent*)event {
     (void)event;
     OSXWindow* window = (OSXWindow*)[self window];
-    window->shared_data->mouse_state[2] = 1;
+    if (window->shared_data) {
+        window->shared_data->mouse_state[2] = 1;
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -370,7 +376,9 @@ uint32_t upper_power_of_two(uint32_t v) {
 - (void)rightMouseUp:(NSEvent*)event {
     (void)event;
     OSXWindow* window = (OSXWindow*)[self window];
-    window->shared_data->mouse_state[2] = 0;
+    if (window->shared_data) {
+        window->shared_data->mouse_state[2] = 0;
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -380,7 +388,7 @@ uint32_t upper_power_of_two(uint32_t v) {
     OSXWindow* window = (OSXWindow*)[self window];
 
     NSInteger button = [event buttonNumber];
-    if (button == 3 || button == 4) {
+    if (window->shared_data && (button == 3 || button == 4)) {
         window->shared_data->mouse_state[button] = 1;
     }
 }
@@ -392,7 +400,7 @@ uint32_t upper_power_of_two(uint32_t v) {
     OSXWindow* window = (OSXWindow*)[self window];
 
     NSInteger button = [event buttonNumber];
-    if (button == 3 || button == 4) {
+    if (window->shared_data && (button == 3 || button == 4)) {
         window->shared_data->mouse_state[button] = 0;
     }
 }
@@ -401,8 +409,10 @@ uint32_t upper_power_of_two(uint32_t v) {
 
 - (void)scrollWheel:(NSEvent *)event {
     OSXWindow* window = (OSXWindow*)[self window];
-    window->shared_data->scroll_x = [event deltaX];
-    window->shared_data->scroll_y = [event deltaY];
+    if (window->shared_data) {
+        window->shared_data->scroll_x = [event deltaX];
+        window->shared_data->scroll_y = [event deltaY];
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -59,6 +59,11 @@
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 -(void)flagsChanged:(NSEvent *)event {
+    if (!key_callback) {
+        [super flagsChanged:event];
+        return;
+    }
+
     const uint32_t flags = [event modifierFlags];
 
     // Ctrl checking - First check device dependent flags, otherwise fallback to none-device dependent
