@@ -55,6 +55,7 @@ fn main() {
             .compile("libminifb_native.a");
         println!("cargo:rustc-link-lib=framework=Metal");
         println!("cargo:rustc-link-lib=framework=MetalKit");
+        println!("cargo:rustc-link-lib=framework=QuartzCore");
     } else if !target.contains("windows") && !target.contains("wasm32") {
         // build scalar on non-windows and non-mac
         cc::Build::new()
