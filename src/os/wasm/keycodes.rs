@@ -60,8 +60,8 @@ pub const KEY_W: &'static str = "KeyW";
 pub const KEY_X: &'static str = "KeyX";
 pub const KEY_Y: &'static str = "KeyY";
 pub const KEY_Z: &'static str = "KeyZ";
-//pub const META_LEFT: &'static str = "MetaLeft";
-//pub const META_RIGHT: &'static str = "MetaRight";
+pub const META_LEFT: &'static str = "MetaLeft";
+pub const META_RIGHT: &'static str = "MetaRight";
 //pub const CONTEXT_MENU: &'static str = "ContextMenu";
 pub const NUMPAD_0: &'static str = "Numpad0";
 pub const NUMPAD_1: &'static str = "Numpad1";
@@ -73,6 +73,7 @@ pub const NUMPAD_6: &'static str = "Numpad6";
 pub const NUMPAD_7: &'static str = "Numpad7";
 pub const NUMPAD_8: &'static str = "Numpad8";
 pub const NUMPAD_9: &'static str = "Numpad9";
+pub const NUMPAD_ENTER: &'static str = "NumpadEnter";
 pub const NUMPAD_MULTIPLY: &'static str = "NumpadMultiply";
 pub const NUMPAD_ADD: &'static str = "NumpadAdd";
 pub const NUMPAD_SUBTRACT: &'static str = "NumpadSubtract";
@@ -110,8 +111,13 @@ pub const BACKSLASH: &'static str = "Backslash";
 pub const BRACKET_RIGHT: &'static str = "BracketRight";
 pub const QUOTE: &'static str = "Quote";
 
+#[cfg(target_arch = "wasm32")]
 pub fn event_to_key(event: &web_sys::KeyboardEvent) -> Key {
-    match event.code().as_str() {
+    code_to_key(&event.code())
+}
+
+fn code_to_key(code: &str) -> Key {
+    match code {
         BACKSPACE => Key::Backspace,
         TAB => Key::Tab,
         ENTER => Key::Enter,
@@ -171,6 +177,8 @@ pub fn event_to_key(event: &web_sys::KeyboardEvent) -> Key {
         KEY_X => Key::X,
         KEY_Y => Key::Y,
         KEY_Z => Key::Z,
+        META_LEFT => Key::LeftSuper,
+        META_RIGHT => Key::RightSuper,
         NUMPAD_0 => Key::NumPad0,
         NUMPAD_1 => Key::NumPad1,
         NUMPAD_2 => Key::NumPad2,
@@ -181,6 +189,7 @@ pub fn event_to_key(event: &web_sys::KeyboardEvent) -> Key {
         NUMPAD_7 => Key::NumPad7,
         NUMPAD_8 => Key::NumPad8,
         NUMPAD_9 => Key::NumPad9,
+        NUMPAD_ENTER => Key::NumPadEnter,
         NUMPAD_MULTIPLY => Key::NumPadAsterisk,
         NUMPAD_ADD => Key::NumPadPlus,
         NUMPAD_SUBTRACT => Key::NumPadMinus,
@@ -214,8 +223,6 @@ pub fn event_to_key(event: &web_sys::KeyboardEvent) -> Key {
         _ => {
             /*
             PRINT_SCREEN=> Key::PrintScreen,
-            META_LEFT=> Key::MetaLeft,
-            META_RIGHT=> Key::MetaRight,
             CONTEXT_MENU=> Key::ContextMenu,
             VOLUME_MUTE=> Key::VolumeMute,
             VOLUME_DOWN=> Key::VolumeDown,
@@ -228,4 +235,16 @@ pub fn event_to_key(event: &web_sys::KeyboardEvent) -> Key {
             Key::Unknown
         }
     }
+}
+
+#[test]
+fn distinguishes_left_and_right_super() {
+    assert_eq!(code_to_key("MetaLeft"), Key::LeftSuper);
+    assert_eq!(code_to_key("MetaRight"), Key::RightSuper);
+}
+
+#[test]
+fn distinguishes_numpad_enter_from_enter() {
+    assert_eq!(code_to_key("Enter"), Key::Enter);
+    assert_eq!(code_to_key("NumpadEnter"), Key::NumPadEnter);
 }
