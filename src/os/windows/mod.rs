@@ -749,12 +749,22 @@ impl Window {
     #[inline]
     pub fn set_icon(&mut self, icon: Icon) {
         unsafe {
-            if let Icon::Path(s_pointer) = icon {
+            if let Icon::Path(mut path) = icon {
+                // `Icon::Path` can be built by hand, so make sure the path is null-terminated
+                if path.last() != Some(&0) {
+                    path.push(0);
+                }
+                let s_pointer = path.as_ptr();
                 let mut buffer: Vec<u16> = Vec::new();
 
                 // call once to get the size of the buffer
                 let return_value =
                     GetFullPathNameW(s_pointer, 0, buffer.as_mut_ptr(), std::ptr::null_mut());
+
+                // the call failed, e.g. because the path is empty
+                if return_value == 0 {
+                    return;
+                }
 
                 // adjust size of the buffer
                 buffer.reserve(return_value as usize);

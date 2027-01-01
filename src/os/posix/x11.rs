@@ -650,7 +650,7 @@ impl Window {
         let cardinal_ptr = b"CARDINAL\0".as_ptr() as _;
 
         unsafe {
-            if let Icon::Buffer(ptr, len) = icon {
+            if let Icon::Buffer(buffer) = icon {
                 let _ = (self.d.lib.XChangeProperty)(
                     self.d.display,
                     self.handle,
@@ -658,8 +658,8 @@ impl Window {
                     (self.d.lib.XInternAtom)(self.d.display, cardinal_ptr, xlib::False),
                     32,
                     xlib::PropModeReplace,
-                    ptr as *const u8,
-                    len as c_int,
+                    buffer.as_ptr() as *const u8,
+                    buffer.len() as c_int,
                 );
             }
         }
