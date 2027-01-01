@@ -326,7 +326,7 @@ unsafe extern "system" fn wnd_proc(
 
         winuser::WM_PAINT => {
             // if we have nothing to draw here we return the default function
-            if wnd.draw_params.buffer.is_null() {
+            if wnd.draw_params.buffer.is_empty() {
                 return winuser::DefWindowProcW(window, msg, wparam, lparam);
             }
 
@@ -456,7 +456,7 @@ unsafe extern "system" fn wnd_proc(
                 0,
                 wnd.draw_params.buffer_width as i32,
                 wnd.draw_params.buffer_height as i32,
-                std::mem::transmute(wnd.draw_params.buffer),
+                wnd.draw_params.buffer.as_ptr().cast(),
                 std::mem::transmute(&bitmap_info),
                 wingdi::DIB_RGB_COLORS,
                 wingdi::SRCCOPY,
@@ -490,7 +490,7 @@ struct MouseData {
 }
 
 struct DrawParameters {
-    buffer: *const u32,
+    buffer: Vec<u32>,
     buffer_width: u32,
     buffer_height: u32,
     scale_mode: ScaleMode,
@@ -499,7 +499,7 @@ struct DrawParameters {
 impl Default for DrawParameters {
     fn default() -> Self {
         DrawParameters {
-            buffer: std::ptr::null(),
+            buffer: Vec::new(),
             buffer_width: 0,
             buffer_height: 0,
             scale_mode: ScaleMode::Stretch,
@@ -1042,11 +1042,15 @@ impl Window {
 
         check_buffer_size(buffer, buf_width, buf_height, buf_stride)?;
 
-        self.draw_params.buffer = buffer.as_ptr();
-        self.draw_params.buffer_width = buf_width as u32;
-        self.draw_params.buffer_height = buf_height as u32;
-        // stride currently not supported
-        //self.draw_params.buffer_stride = buf_stride as u32;
+        // StretchDIBits reads tightly packed rows. The size check above also
+        // accounts for the supplied stride, which Windows does not use to draw.
+        let draw_params = &mut self.draw_params;
+        draw_params.buffer.clear();
+        draw_params
+            .buffer
+            .extend_from_slice(&buffer[..buf_width * buf_height]);
+        draw_params.buffer_width = buf_width as u32;
+        draw_params.buffer_height = buf_height as u32;
 
         unsafe {
             winuser::InvalidateRect(window, std::ptr::null_mut(), minwindef::TRUE);
@@ -1521,5 +1525,37 @@ impl Drop for Window {
             winuser::ReleaseDC(self.hwnd, self.dc);
             winuser::DestroyWindow(self.hwnd);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retains_frame_after_caller_buffer_is_dropped() {
+        let mut window = Window::new("frame retention test", 64, 64, WindowOptions::default())
+            .expect("create test window");
+        let pixels = [0x00ff0000, 0x0000ff00, 0x000000ff, 0x00ffffff];
+        let caller_ptr = {
+            let mut buffer = pixels.to_vec();
+            buffer.extend_from_slice(&[0, 0]);
+            window.update_with_buffer_stride(&buffer, 2, 2, 3).unwrap();
+            buffer.as_ptr()
+        };
+
+        assert_ne!(window.draw_params.buffer.as_ptr(), caller_ptr);
+        assert_eq!(window.draw_params.buffer.as_slice(), &pixels);
+
+        unsafe {
+            winuser::InvalidateRect(window.hwnd, std::ptr::null_mut(), minwindef::TRUE);
+        }
+        assert!(has_pending_paint(&window));
+        window.update();
+        assert!(!has_pending_paint(&window));
+    }
+
+    fn has_pending_paint(window: &Window) -> bool {
+        unsafe { winuser::GetUpdateRect(window.hwnd, std::ptr::null_mut(), minwindef::FALSE) != 0 }
     }
 }
