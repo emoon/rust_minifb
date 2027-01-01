@@ -12,6 +12,9 @@ pub mod posix;
 pub mod redox;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[path = "wasm/keycodes.rs"]
+mod wasm_keycodes;
 #[cfg(any(target_arch = "wasm32", test))]
 mod wasm_pixels;
 #[cfg(target_os = "windows")]
